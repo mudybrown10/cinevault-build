@@ -14,8 +14,8 @@ RUN apt-get update -qq && apt-get install -y --no-install-recommends software-pr
     python3.12 python3.12-dev python3-pip git ffmpeg yasm nasm meson ninja-build curl \
     && rm -rf /var/lib/apt/lists/*
 
-# torch 2.6.0+cu124 — the pinned, verified base
-RUN pip3 install --index-url https://download.pytorch.org/whl/cu124 torch==2.6.0 torchvision
+# torch 2.6.0+cu124 — the pinned, verified base (no-cache: wheels are huge, don't keep them)
+RUN pip3 install --no-cache-dir --index-url https://download.pytorch.org/whl/cu124 torch==2.6.0 torchvision
 
 # flashdreams runner (FlashVSR integration)
 RUN git clone https://github.com/NVIDIA/flashdreams.git /root/flashdreams \
@@ -43,14 +43,15 @@ RUN git clone https://github.com/OpenImagingLab/FlashVSR.git /root/official_flas
     && mkdir -p /root/official_flashvsr/examples/WanVSR
 
 # python deps — the pinned set (from tonight's debugging)
-RUN pip3 install torchao==0.13.0 transformers==4.44.2 pydantic pyyaml sentencepiece \
+RUN pip3 install --no-cache-dir torchao==0.13.0 transformers==4.44.2 pydantic pyyaml sentencepiece \
     accelerate ftfy einops imageio imageio-ffmpeg modelscope pillow numpy huggingface_hub
 
 # WEIGHTS BAKED IN — the one difference from v1.
 # Public weights, no token needed: snapshot_download to a fixed path, symlink
 # at the exact spot the pipeline expects (/root/official_flashvsr/examples/WanVSR/FlashVSR-v1.1),
 # HF cache laid out in /models so HF_HOME-style lookups also hit it.
-RUN python3 -c "from huggingface_hub import snapshot_download; snapshot_download('JunhaoZhuang/FlashVSR-v1.1', local_dir='/models/FlashVSR-v1.1')" \
+# HF_HUB_DISABLE_XET: pull over plain HTTPS - xet chunking needs more scratch disk than buildx has.
+RUN HF_HUB_DISABLE_XET=1 python3 -c "from huggingface_hub import snapshot_download; snapshot_download('JunhaoZhuang/FlashVSR-v1.1', local_dir='/models/FlashVSR-v1.1')" \
     && ln -s /models/FlashVSR-v1.1 /root/official_flashvsr/examples/WanVSR/FlashVSR-v1.1
 
 # runner scripts
